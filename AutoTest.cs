@@ -136,6 +136,7 @@ namespace SkyCoop
                     return;
                 }
                 SkipBootDisclaimer();
+                SkipLoadingHold();
                 if (Role == "books")
                 {
                     GiveBooks();
@@ -849,15 +850,15 @@ namespace SkyCoop
             }
         }
 
-        // The boot disclaimer waits for a key press.
+        // The boot disclaimer and "press any key" screen wait for input.
         private static void SkipBootDisclaimer()
         {
             if (Stage != 0 || Time.realtimeSinceStartup < NextBootSkip)
             {
                 return;
             }
-            NextBootSkip = Time.realtimeSinceStartup + 3f;
-            if (BootSkips >= 2)
+            NextBootSkip = Time.realtimeSinceStartup + 2f;
+            if (BootSkips >= 10)
             {
                 return;
             }
@@ -868,13 +869,42 @@ namespace SkyCoop
                 Log("Skipping boot disclaimer");
                 try
                 {
-                    Boot.OnNextDisclaimerScreen();
+                    if (Boot.m_HoldLoadingUntilInputGiven || Boot.m_SceneLoaded)
+                    {
+                        Boot.m_HoldLoadingUntilInputGiven = false;
+                        Boot.ReadyToActivateScene = true;
+                    }
+                    else if (Boot.m_DisclaimerScreenList != null && Boot.m_DisclaimerScreenIndex < Boot.m_DisclaimerScreenList.Length)
+                    {
+                        Boot.OnNextDisclaimerScreen();
+                        if (Boot.m_SceneLoaded)
+                        {
+                            Boot.m_HoldLoadingUntilInputGiven = false;
+                            Boot.ReadyToActivateScene = true;
+                        }
+                    }
                 }
                 catch (Exception e)
                 {
                     // The run script also presses a key in the window, which is enough on its own.
                     Log("Disclaimer skip failed: " + e.Message);
-                    BootSkips = 2;
+                    BootSkips = 10;
+                }
+            }
+        }
+
+        // New games hold on Panel_Loading with "press any key to continue" after loading finishes.
+        private static void SkipLoadingHold()
+        {
+            Panel_Loading Loading = GameCompat.Panel<Panel_Loading>();
+            if (Loading != null && Loading.IsEnabled())
+            {
+                Loading.m_HoldScreenAfterLoad = false;
+                Loading.m_ShowQuoteAfterLoad = false;
+                if (!Loading.m_ContinueToGame && Loading.HasFinishedLoading())
+                {
+                    Log("Continuing past loading screen");
+                    Loading.m_ContinueToGame = true;
                 }
             }
         }
